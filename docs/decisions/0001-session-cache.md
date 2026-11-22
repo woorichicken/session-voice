@@ -23,7 +23,10 @@ Date: 2026-11-22 · Status: accepted
 - The Control API has no read cursor and agent TUIs redraw, so the anchor is **content**, not a line
   number: the last 16 content lines (input box, footer and spinner lines excluded). On the next read the
   longest matching run of those lines is searched for; trailing ones may be skipped (a moved prompt, an
-  answered question dialog). Not found → a capped 200-line tail, flagged `lostPosition`.
+  answered question dialog). Not found → the whole tail that was read (120 lines, `DEFAULT_TAIL_LINES`), flagged `lostPosition`.
+- Limit: each read sees only the last 120 lines. If more than that scroll by between two reads, the
+  middle is never seen — a long unattended job is summarized from its end. Reads during `wait` do not
+  help (it returns the tail too). Raising the tail raises cost; the transcript route (backlog) removes it.
 
 ## Why not
 

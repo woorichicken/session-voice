@@ -64,7 +64,8 @@ export function newLinesSince(anchor: string[], lines: string[]): NewLines {
 
   const indexed = content.map((text, index) => ({ text, index })).filter((l) => isAnchorable(l.text))
   // Drop as few trailing anchor lines as possible, then take the longest needle; the newest match
-  // wins (TUIs repeat lines). A wrong, earlier match only re-sends lines — it never skips any.
+  // wins (TUIs repeat lines). Trade-off: if the same 3+ lines appear again later, the later copy wins
+  // and the lines between are skipped — rare, and preferred over re-sending the whole screen.
   const minLen = Math.min(ANCHOR_MIN, anchor.length)
   for (let drop = 0; anchor.length - drop >= minLen; drop++) {
     const usable = anchor.slice(0, anchor.length - drop)
