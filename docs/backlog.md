@@ -2,6 +2,14 @@
 
 ## Open
 
+- **Spoken names get misheard** (demo 2026-11-22): "app 점 js" was heard as "etf.js" and Codex searched for a
+  file that does not exist; "덧셈" became "더 센". The secretary should check a spoken file name against the
+  session's files (read_session, or a cheap `ls` through the agent) and repeat it back only when it matches
+  nothing. Transcription `prompt` with the session's file names is another lever.
+- **A rule example became the action**: the shell rule's example `"npm test"` was sent to a Codex session on an
+  unclear request. Examples were removed and "ask before sending when unsure" added; keep prompt examples out of
+  action rules.
+
 - **Voice follow-ups** (voice landed 2026-11-22, `src/voice/`): measure cost per call (realtime audio
   minutes + report tokens); the screen panel wraps Claude Code's box tables (try `white-space: pre` with
   horizontal clip); a demo take where the session asks and the user answers by voice (the answer has to be

@@ -6,9 +6,11 @@ waits while the agent works, and tells you, by voice, when it is done or when th
 
 [![Demo: one spoken request, the session works, a spoken report comes back](docs/demo-poster.png)](docs/demo.mp4)
 
-▶ [Watch the 41-second demo with sound](docs/demo.mp4). It shows real OpenAI realtime voice, a real
-[CLI Manager](https://github.com/agi040922/CLI_manager) session, and real Claude Code. The only stand-in is
-the user's voice, which is macOS text-to-speech played into a fake microphone.
+▶ [Watch the 85-second demo with sound](docs/demo.mp4) ([vertical version](docs/demo-vertical.mp4)). The same
+secretary works with three sessions: Claude Code creates a file, Codex fixes a bug, and a plain terminal runs
+the tests. Everything is real: OpenAI realtime voice, [CLI Manager](https://github.com/agi040922/CLI_manager),
+and the agents. Two things are stand-ins: the user's voice is macOS text-to-speech played into a fake
+microphone, and the background music was added afterwards. Stretches where a session is working run at 4x speed.
 
 > 한국어 요약: 세션마다 붙는 음성 비서입니다. 말로 일을 맡기면 비서가 지시를 정리해 세션에 넣습니다.
 > 세션이 일하는 동안 기다리고, 끝나거나 질문이 뜨면 음성으로 보고합니다.
