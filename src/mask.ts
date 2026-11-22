@@ -37,7 +37,33 @@ export function maskSecrets(text: string): string {
   return out
 }
 
+// Rules whose secret part may be cut by a terminal's soft wrap: [pattern, where the secret starts in the match].
+const WRAP_RULES: [RegExp, (m: RegExpMatchArray) => number][] = [
+  ...TOKEN_PATTERNS.map((re): [RegExp, (m: RegExpMatchArray) => number] => [re, () => 0]),
+  [AUTH_HEADER, (m) => m[0].length - m[0].replace(/^\S+\s+/, '').length],
+  [ASSIGNMENT, (m) => m[1].length + m[2].length],
+]
+
 export function maskLines(lines: string[]): string[] {
   // Join first so a key block spanning lines is caught, then split back — same line count.
-  return maskSecrets(lines.join('\n')).split('\n')
+  const out = maskSecrets(lines.join('\n')).split('\n')
+  // A terminal folds long lines without a newline mark, so a key can end on the next row.
+  // Check each row joined with the next; a secret crossing the edge is masked on both rows.
+  for (let i = 0; i + 1 < out.length; i++) {
+    const head = out[i]
+    const joined = head + out[i + 1]
+    for (const [pattern, secretOffset] of WRAP_RULES) {
+      const crossing = [...joined.matchAll(new RegExp(pattern.source, pattern.flags))].find((m) => {
+        const start = (m.index ?? 0) + secretOffset(m)
+        return start < head.length && (m.index ?? 0) + m[0].length > head.length
+      })
+      if (!crossing) continue
+      const start = (crossing.index ?? 0) + secretOffset(crossing)
+      const end = (crossing.index ?? 0) + crossing[0].length
+      out[i] = head.slice(0, start) + MASK
+      out[i + 1] = MASK + joined.slice(end)
+      break
+    }
+  }
+  return out
 }

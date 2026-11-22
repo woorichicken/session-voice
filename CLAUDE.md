@@ -5,6 +5,7 @@ Session secretary for CLI Manager. Start with [README.md](README.md).
 | When | Read |
 |---|---|
 | Changing what is remembered per session, or what is sent to a model | [docs/decisions/0001-session-cache.md](docs/decisions/0001-session-cache.md) |
+| Changing what is sent to OpenAI (voice, screen lines, keys) | [docs/decisions/0002-what-goes-to-the-cloud.md](docs/decisions/0002-what-goes-to-the-cloud.md) |
 | Picking up deferred work, or parking something | [docs/backlog.md](docs/backlog.md) |
 | Calling the Control API | CLImanger `docs/architecture/control-api.md` |
 

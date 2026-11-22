@@ -14,6 +14,7 @@ const MAX_TOOL_ROUNDS = 6 // some models never stop retrying a failing tool; for
 const HISTORY_MAX = 12 // messages of my conversation with the secretary kept in memory
 const SUMMARY_MAX_CHARS = 1200
 const MAX_WAIT_SECONDS = 600
+const READ_TOOL_MAX_LINES = 60
 const ALLOWED_KEYS = new Set(['enter', 'escape', 'tab', 'up', 'down', 'left', 'right', 'space', 'backspace', 'ctrl-c', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'y', 'n'])
 
 export const SYSTEM_PROMPT = `You are a voice secretary attached to ONE terminal session where a coding agent works.
@@ -102,7 +103,8 @@ export class Secretary {
     }
   }
 
-  private async runTool(call: ToolCall): Promise<string> {
+  /** Run one tool call. Public: the voice server runs the tools the realtime model asks for. */
+  async runTool(call: ToolCall): Promise<string> {
     let args: Record<string, unknown>
     try {
       args = JSON.parse(call.arguments || '{}')
@@ -121,7 +123,8 @@ export class Secretary {
       }
       if (call.name === 'read_session') {
         const r = await this.readNew(Number(args.wait_seconds ?? 0))
-        return JSON.stringify({ ...r, newLines: r.newLines.join('\n') })
+        // Only the end goes back to the model: a long screen would flood a voice turn.
+        return JSON.stringify({ ...r, newLines: r.newLines.slice(-READ_TOOL_MAX_LINES).join('\n'), omittedLines: Math.max(0, r.newLines.length - READ_TOOL_MAX_LINES) })
       }
       if (call.name === 'answer_question') {
         const keys = Array.isArray(args.keys) ? args.keys.map(String) : []
@@ -198,6 +201,7 @@ export class Secretary {
           content:
             `New lines from the session (state: ${read.state}${read.awaitingInput ? ', asking a question' : ''}${read.lostPosition ? ', earlier part of the screen was lost' : ''}):\n` +
             read.newLines.join('\n') +
+            (read.awaitingInput ? `\n\nThe session is waiting for the user: start "spoken" with what it asks and the choices; do not call it "working".` : '') +
             `\n\nAnswer as JSON only: {"spoken": "<1-3 Korean sentences for the user>", "summary": "<updated summary of the whole session so far, <= ${SUMMARY_MAX_CHARS} chars>"}`,
         },
       ],

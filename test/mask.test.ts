@@ -31,3 +31,19 @@ test('ordinary text is untouched', () => {
   const text = '⏺ 12 tests passed — key points: none'
   assert.equal(maskSecrets(text), text)
 })
+
+test('a key split across two wrapped rows is masked on both rows', () => {
+  const cut = 20
+  const rows = [`export OPENAI_API_KEY=${FAKE_OPENAI.slice(0, cut)}`, `${FAKE_OPENAI.slice(cut)} && echo ok`]
+  const out = maskLines(rows)
+  assert.equal(out.length, 2)
+  assert.ok(!out[0].includes(FAKE_OPENAI.slice(5, cut)), `first half leaked: ${out[0]}`)
+  assert.ok(!out[1].includes(FAKE_OPENAI.slice(cut, cut + 12)), `second half leaked: ${out[1]}`)
+  assert.match(out[1], /&& echo ok$/)
+})
+
+test('a bare token split across rows is masked too', () => {
+  const rows = ['token: ' + FAKE_GITHUB.slice(0, 12), FAKE_GITHUB.slice(12) + ' done']
+  const out = maskLines(rows)
+  assert.ok(!out.join('\n').includes(FAKE_GITHUB.slice(12)), out.join(' / '))
+})

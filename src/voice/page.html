@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session Voice</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6e6e73; --line: #e3e1dc;
+    --me: #1d1d1f; --me-ink: #ffffff; --ai: #eef0f4; --accent: #2f6fed; --warn: #c47a00; --ok: #1f8a4c;
+    --term: #15171c; --term-ink: #d7dae0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111214; --panel: #1a1b1e; --ink: #ececf0; --muted: #9a9aa2; --line: #2a2b30;
+      --me: #ececf0; --me-ink: #111214; --ai: #24262b; --term: #0b0c0f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, "Apple SD Gothic Neo", system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 650; }
+  select, button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 7px 10px; }
+  select { min-width: 260px; }
+  button#call { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; padding: 7px 16px; cursor: pointer; }
+  button#call.on { background: #d93b3b; border-color: #d93b3b; }
+  button#call.busy { background: #8aa9ee; border-color: #8aa9ee; cursor: progress; }
+  .pill { margin-left: auto; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+  .pill[data-state="listening"] .dot { background: var(--ok); }
+  .pill[data-state="speaking"] .dot { background: var(--accent); }
+  .pill[data-state="working"] .dot { background: var(--warn); }
+  main { flex: 1; display: grid; grid-template-columns: 5fr 6fr; min-height: 0; }
+  #talk { padding: 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; border-right: 1px solid var(--line); }
+  .msg { max-width: 88%; padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; }
+  .msg.me { align-self: flex-end; background: var(--me); color: var(--me-ink); border-bottom-right-radius: 4px; }
+  .msg.ai { align-self: flex-start; background: var(--ai); border-bottom-left-radius: 4px; }
+  .msg .who { display: block; font-size: 11px; opacity: .65; margin-bottom: 2px; }
+  .chip { align-self: center; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; background: var(--panel); }
+  .chip.report { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+  .chip.work { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+  #screenWrap { display: flex; flex-direction: column; min-height: 0; background: var(--term); }
+  #screenHead { color: var(--term-ink); opacity: .75; font-size: 12px; padding: 10px 16px; border-bottom: 1px solid #2a2d35; display: flex; gap: 10px; }
+  #screen { flex: 1; margin: 0; padding: 12px 16px; color: var(--term-ink); font: 12.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; overflow: hidden; white-space: pre-wrap; word-break: break-all; }
+  .empty { color: var(--muted); margin: auto; text-align: center; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 40%; } #talk { border-right: 0; } select { min-width: 0; flex: 1; } header { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Session Voice</h1>
+  <select id="session" aria-label="Session"></select>
+  <button id="call" aria-label="Start call">Start</button>
+  <div class="pill" id="pill" data-state="idle"><span class="dot"></span><span id="pillText">Not connected</span></div>
+</header>
+<main>
+  <section id="talk" aria-live="polite"><p class="empty" id="empty">세션을 고르고 Start 를 누른 뒤 말하세요.</p></section>
+  <section id="screenWrap">
+    <div id="screenHead"><span>Session screen</span><span id="screenState"></span></div>
+    <pre id="screen"></pre>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id)
+const params = new URLSearchParams(location.search)
+const DEMO = params.has('demo')
+let pc, dc, mic, events, screenTimer, recorder, audioStart
+window.__log = [] // what happened, for the demo recorder and for debugging
+
+function log(type, data = {}) { window.__log.push({ type, t: Date.now(), ...data }) }
+function setState(state, text) { $('pill').dataset.state = state; $('pillText').textContent = text }
+function bubble(kind, text) {
+  $('empty')?.remove()
+  const el = document.createElement('div')
+  if (kind === 'me' || kind === 'ai') {
+    el.className = `msg ${kind}`
+    el.innerHTML = `<span class="who">${kind === 'me' ? '나' : '비서'}</span>`
+    el.append(text)
+  } else {
+    el.className = `chip ${kind}`
+    el.textContent = text
+  }
+  $('talk').append(el)
+  $('talk').scrollTop = $('talk').scrollHeight
+}
+
+async function loadSessions() {
+  const list = await (await fetch('/api/sessions')).json()
+  const want = params.get('session')
+  $('session').innerHTML = list.map((s) => `<option value="${s.id}">${s.name} · ${s.workspaceName ?? ''}</option>`).join('')
+  if (want) $('session').value = list.find((s) => s.id === want || s.id.startsWith(want))?.id ?? $('session').value
+  refreshScreen()
+}
+
+async function refreshScreen() {
+  const id = $('session').value
+  if (!id) return
+  const r = await (await fetch(`/api/screen?session=${id}`)).json()
+  if (!r.lines) return
+  const lines = r.lines.map((l) => l.replace(/\s+$/, ''))
+  while (lines.length && !lines[lines.length - 1]) lines.pop()
+  $('screen').textContent = lines.join('\n')
+  $('screenState').textContent = `${r.name} · ${r.awaitingInput ? 'asking' : r.state}`
+}
+
+function send(event) { dc?.readyState === 'open' && dc.send(JSON.stringify(event)) }
+
+async function runTools(items) {
+  const calls = items.filter((i) => i.type === 'function_call')
+  if (!calls.length) return
+  for (const call of calls) {
+    if (call.name === 'send_to_session') bubble('work', `세션에 보냄: ${JSON.parse(call.arguments || '{}').text ?? ''}`)
+    if (call.name === 'read_session') bubble('chip', '세션 읽는 중')
+    if (call.name === 'answer_question') bubble('work', `질문에 답함: ${(JSON.parse(call.arguments || '{}').keys ?? []).join(' ')}`)
+    const r = await fetch(`/api/tool?session=${$('session').value}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: call.name, arguments: call.arguments, callId: call.call_id }),
+    })
+    const { output } = await r.json()
+    log('tool', { name: call.name, output })
+    send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: call.call_id, output } })
+  }
+  send({ type: 'response.create' })
+}
+
+function onRealtime(event) {
+  switch (event.type) {
+    case 'input_audio_buffer.speech_started': setState('listening', 'Listening'); break
+    case 'conversation.item.input_audio_transcription.completed':
+      if (event.transcript?.trim()) { bubble('me', event.transcript.trim()); log('me', { text: event.transcript }) }
+      break
+    case 'response.created': setState('speaking', 'Speaking'); break
+    case 'response.output_audio_transcript.done':
+      if (event.transcript?.trim()) { bubble('ai', event.transcript.trim()); log('ai', { text: event.transcript }) }
+      break
+    case 'response.done':
+      setState('listening', 'Listening')
+      runTools(event.response?.output ?? [])
+      break
+    case 'error': bubble('chip', `오류: ${event.error?.message ?? ''}`); log('error', { message: event.error?.message }); break
+  }
+}
+
+function listenForReports(id) {
+  events = new EventSource(`/api/events?session=${id}`)
+  events.onmessage = (m) => {
+    const e = JSON.parse(m.data)
+    if (e.type === 'watching') { setState('working', 'Session working'); bubble('work', '세션이 일하는 중 — 끝나면 알려 드릴게요') }
+    if (e.type === 'report' && e.spoken) {
+      bubble('report', '세션 보고 도착')
+      log('report', { text: e.spoken })
+      send({ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: `[SESSION REPORT] ${e.spoken}` }] } })
+      send({ type: 'response.create' })
+    }
+    if (e.type === 'report-failed') bubble('chip', `보고 실패: ${e.message}`)
+  }
+}
+
+function startRecording(remote) {
+  // Demo only: mix what I said and what the secretary said into one track for the video.
+  const ctx = new AudioContext()
+  const dest = ctx.createMediaStreamDestination()
+  ctx.createMediaStreamSource(mic).connect(dest)
+  ctx.createMediaStreamSource(remote).connect(dest)
+  recorder = new MediaRecorder(dest.stream, { mimeType: 'audio/webm;codecs=opus' })
+  const chunks = []
+  recorder.ondataavailable = (e) => chunks.push(e.data)
+  recorder.onstop = async () => {
+    await fetch(`/api/demo-audio?session=${$('session').value}&start=${audioStart}`, { method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: new Blob(chunks, { type: 'audio/webm' }) })
+    log('demo-audio-saved')
+  }
+  audioStart = Date.now()
+  recorder.start(1000)
+}
+window.__demoStop = () => recorder?.state === 'recording' && recorder.stop()
+
+async function start() {
+  const id = $('session').value
+  setState('idle', 'Connecting…')
+  const { value } = await (await fetch(`/api/connect?session=${id}`, { method: 'POST' })).json()
+  pc = new RTCPeerConnection()
+  const audio = new Audio(); audio.autoplay = true
+  pc.ontrack = (e) => { audio.srcObject = e.streams[0]; if (DEMO) startRecording(e.streams[0]) }
+  mic = await navigator.mediaDevices.getUserMedia({ audio: true })
+  pc.addTrack(mic.getTracks()[0], mic)
+  dc = pc.createDataChannel('oai-events')
+  dc.onmessage = (m) => onRealtime(JSON.parse(m.data))
+  dc.onopen = () => { setState('listening', 'Listening'); log('connected') }
+  const offer = await pc.createOffer()
+  await pc.setLocalDescription(offer)
+  const answer = await fetch('https://api.openai.com/v1/realtime/calls', {
+    method: 'POST', body: offer.sdp, headers: { Authorization: `Bearer ${value}`, 'Content-Type': 'application/sdp' },
+  })
+  await pc.setRemoteDescription({ type: 'answer', sdp: await answer.text() })
+  listenForReports(id)
+  $('call').textContent = 'Stop'; $('call').classList.add('on'); $('session').disabled = true
+}
+
+function stop() {
+  window.__demoStop()
+  events?.close(); dc?.close(); pc?.close(); mic?.getTracks().forEach((t) => t.stop())
+  pc = dc = undefined
+  setState('idle', 'Not connected')
+  $('call').textContent = 'Start'; $('call').classList.remove('on'); $('session').disabled = false
+}
+
+$('call').onclick = () => {
+  if (pc) return stop()
+  // Answer the press at once: connecting takes 1–3 s and an unchanged button reads as "did nothing".
+  $('call').textContent = 'Connecting…'; $('call').disabled = true; $('call').classList.add('busy')
+  start()
+    .catch((e) => { bubble('chip', `연결 실패: ${e.message}`); setState('idle', 'Not connected'); $('call').textContent = 'Start' })
+    .finally(() => { $('call').disabled = false; $('call').classList.remove('busy') })
+}
+$('session').onchange = refreshScreen
+loadSessions()
+screenTimer = setInterval(refreshScreen, 1000)
+</script>
+</body>
+</html>

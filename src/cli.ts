@@ -9,12 +9,14 @@
 
 import { createInterface } from 'node:readline/promises'
 import { ClimClient } from './clim.ts'
+import { loadEnv } from './env.ts'
 import { openAIFromEnv } from './providers/openai.ts'
 import { Secretary } from './secretary.ts'
 
 const SETTLE_MAX_MS = 30 * 60_000 // stop watching a single instruction after 30 minutes
 
 async function main() {
+  loadEnv()
   const [command, ...rest] = process.argv.slice(2)
   const api = new ClimClient()
 
