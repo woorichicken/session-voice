@@ -1,0 +1,18 @@
+{
+  "name": "session-voice",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A voice secretary attached to one CLI Manager terminal session",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "sv": "node src/cli.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "live-check": "node scripts/live-check.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}
