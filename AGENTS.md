@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Session secretary for CLI Manager. Start with [README.md](README.md).
 
